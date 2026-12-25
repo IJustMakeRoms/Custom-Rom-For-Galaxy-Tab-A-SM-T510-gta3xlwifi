@@ -1,199 +1,141 @@
-name: Build SM-T510 Android 14 NiagaraOS + NikGapps ROM
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: write
+name: Build SM-T510 NiagaraOS ROM
+on: [workflow_dispatch]
 
 jobs:
-  build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
-
+  build-gta3xlwifi:
+    runs-on: self-hosted
     steps:
-      - name: Checkout Builder Repo
-        uses: actions/checkout@v4
-
-      - name: Free Disk Space on Runner
+      - name: Sync ROM Source
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
-          sudo docker image prune --all --force
-          df -h
+          mkdir -p ~/rom && cd ~/rom
+          repo init -u https://github.com -b lineage-21.0 --depth=1 --git-lfs
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
-      - name: Install Build Dependencies
+      - name: Generate BootAnim, Wallpaper & Fetch Niagara APK
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev libelf-dev \
-            liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
-            pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev git-lfs jq \
-            python3-pil fonts-dejavu-core
-          mkdir -p ~/bin
-          REPO_URL="https://""https://googlesource.com""/git-repo"
-          git clone --depth=1 "$REPO_URL" ~/git-repo-tmp
-          cp ~/git-repo-tmp/repo ~/bin/repo
-          rm -rf ~/git-repo-tmp
-          chmod a+x ~/bin/repo
-          echo "$HOME/bin" >> $GITHUB_PATH
-
-      - name: Initialize & Sync LineageOS 21.0 (Android 14)
-        run: |
-          mkdir -p ~/lineage && cd ~/lineage
-          git config --global user.email "github-actions@github.com"
-          git config --global user.name "GitHub Actions"
-          MANIFEST_URL="https://""github.com""/LineageOS/android.git"
-          repo init -u "$MANIFEST_URL" -b lineage-21.0 --git-lfs --depth=1
-          mkdir -p .repo/local_manifests
-          cp $GITHUB_WORKSPACE/gta3xlwifi.xml .repo/local_manifests/
-          repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
-
-      - name: Inject Niagara Launcher
-        run: |
-          mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
-          cd ~/lineage/device/samsung/gta3xlwifi/prebuilt
-          API_URL="https://""https://github.com""/repos/8bitPit/Niagara-Issues/releases/latest"
-          APK_URL=$(curl -s "$API_URL" | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
-          curl -L "$APK_URL" -o NiagaraLauncher.apk
-
-          cat << 'EOF' > Android.mk
-          LOCAL_PATH := $(call my-dir)
-          include $(CLEAR_VARS)
-          LOCAL_MODULE := NiagaraLauncher
-          LOCAL_MODULE_TAGS := optional
-          LOCAL_SRC_FILES := NiagaraLauncher.apk
-          LOCAL_CERTIFICATE := PRESIGNED
-          LOCAL_MODULE_CLASS := APPS
-          LOCAL_MODULE_SUFFIX := $(COMMON_ANDROID_PACKAGE_SUFFIX)
-          LOCAL_PRIVILEGED_MODULE := true
-          LOCAL_OVERRIDES_PACKAGES := TrebuchetQuickStep Launcher3 Launcher3QuickStep
-          include $(BUILD_PREBUILT)
-          EOF
-
-          printf "\n# Prebuilt Niagara Launcher\nPRODUCT_PACKAGES += NiagaraLauncher\n" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
-
-      - name: Generate Boot Animation & Default Wallpaper
-        run: |
-          mkdir -p ~/bootanim/part0 ~/bootanim/part1 ~/lineage/device/samsung/gta3xlwifi/overlay/frameworks/base/core/res/res/drawable-nodpi
-          cd ~/bootanim
+          DT=~/rom/device/samsung/gta3xlwifi
+          mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi
 
           python3 - << 'EOF'
-          import math, random
+          import os, zipfile, math
           from PIL import Image, ImageDraw, ImageFont
 
-          W, H = 1200, 1920
-          CX, CY = W // 2, H // 2
-          PAL = [(0,210,255),(255,85,130),(120,110,255),(0,230,150),(255,180,40),(195,90,255),(65,165,255),(255,110,75)]
+          os.makedirs("/tmp/ba/part0", exist_ok=True)
+          os.makedirs("/tmp/ba/part1", exist_ok=True)
+          W, H = 600, 960
+          font_b = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
+          font_s = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
 
-          def rot(x, y, a):
-              c, s = math.cos(a), math.sin(a)
-              return (x * c - y * s, x * s + y * c)
+          def logo(d, cx, cy, sc=1.0, ang=0.0, p=1.0, glow=False):
+              s, rad = 60*sc*p, math.radians(ang)
+              ca, sa = math.cos(rad), math.sin(rad)
+              rot = lambda x, y: (cx + x*ca - y*sa, cy + x*sa + y*ca)
+              if glow:
+                  for r in (24, 16, 8):
+                      d.ellipse([cx-s*1.4-r, cy-s*1.4-r, cx+s*1.4+r, cy+s*1.4+r], outline=(0,210,255), width=2)
+              d.ellipse([cx-s*1.3, cy-s*1.3, cx+s*1.3, cy+s*1.3], fill=(20,28,42), outline=(0,210,255), width=max(2,int(4*sc)))
+              w = max(4, int(14*sc*p))
+              d.line([rot(-0.55*s, 0.6*s), rot(-0.55*s, -0.6*s)], fill=(0,225,255), width=w)
+              d.line([rot(0.55*s, 0.6*s), rot(0.55*s, -0.6*s)], fill=(0,160,255), width=w)
+              d.line([rot(-0.55*s, -0.55*s), rot(0.55*s, 0.55*s)], fill=(110,245,255), width=w)
 
-          def logo(draw, cx, cy, sc, ang, col, spr=1.0, al=1.0):
-              if al <= 0.02: return
-              c = tuple(int(v * al) for v in col)
-              r = math.radians(ang)
-              th = max(2, int(18 * sc))
-              for ox, hh in zip([-38 * spr, 0.0, 38 * spr], [75, 115, 75]):
-                  pts = [(cx + rot((ox + math.sin((s/16*2-1)*math.pi)*22)*sc, (s/16*2-1)*hh*sc, r)[0],
-                          cy + rot((ox + math.sin((s/16*2-1)*math.pi)*22)*sc, (s/16*2-1)*hh*sc, r)[1]) for s in range(17)]
-                  draw.line(pts, fill=c, width=th, joint="curve")
-                  for px, py in (pts[0], pts[-1]):
-                      draw.ellipse((px - th//2, py - th//2, px + th//2, py + th//2), fill=c)
+          def bot(d, x, y, ph=0.0):
+              s, g = 38, (61,220,132)
+              d.rounded_rectangle([x-s, y-s*0.6, x+s, y+s*0.9], radius=8, fill=g)
+              d.pieslice([x-s, y-s*1.65, x+s, y-s*0.35], 180, 360, fill=g)
+              d.ellipse([x-s*0.45-3, y-s*1.15-3, x-s*0.45+3, y-s*1.15+3], fill=(15,20,28))
+              d.ellipse([x+s*0.45-3, y-s*1.15-3, x+s*0.45+3, y-s*1.15+3], fill=(15,20,28))
+              d.line([x-s*0.4, y-s*1.45, x-s*0.65, y-s*1.85], fill=g, width=3)
+              d.line([x+s*0.4, y-s*1.45, x+s*0.65, y-s*1.85], fill=g, width=3)
+              lo = math.sin(ph)*s*0.25
+              d.rounded_rectangle([x-s*0.55, y+s*0.8, x-s*0.2, y+s*1.45+lo], radius=4, fill=g)
+              d.rounded_rectangle([x+s*0.2, y+s*0.8, x+s*0.55, y+s*1.45-lo], radius=4, fill=g)
 
-          f_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
-          f_md = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28)
-          f_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
-
-          idx = 0
           for i in range(90):
-              im = Image.new("RGB", (W, H), (0, 0, 0))
-              t = i / 89.0
-              logo(ImageDraw.Draw(im), CX, CY, 1.0 + 0.32 * math.sin(t * 4 * math.pi), t * 360.0, PAL[(i // 8) % 8], 1.35, 1.0)
-              im.save(f"part0/{idx:03d}.png"); idx += 1
+              im = Image.new("RGB", (W, H), (10,14,22))
+              d = ImageDraw.Draw(im)
+              if i < 65:
+                  gx, gt, gb = W//2, 260, 620
+                  d.rectangle([gx-140, gt, gx-115, gb], fill=(55,68,88))
+                  d.rectangle([gx+115, gt, gx+140, gb], fill=(55,68,88))
+                  d.rectangle([gx-150, gt-25, gx+150, gt+10], fill=(40,52,70))
+                  d.line([60, gb, W-60, gb], fill=(45,58,78), width=4)
+                  logo(d, gx, gt-85, sc=0.85)
+                  bot(d, int(110 + min(1.0, i/45.0)*(gx-110)), gb-58, ph=i*0.6)
+                  if i < 45:
+                      bc = (0,210,255) if (i%6<3) else (0,130,180)
+                      d.line([gx-115, gt+40, gx-115, gb-10], fill=bc, width=3)
+                      d.line([gx+115, gt+40, gx+115, gb-10], fill=bc, width=3)
+                  else:
+                      bt = i - 45
+                      sh = (-6 if bt%2==0 else 6) if bt<10 else 0
+                      d.rectangle([gx-142+sh, gt-27, gx+142+sh, gb], outline=(61,220,132), width=5)
+                      for r in (172, 194, 216):
+                          rb = r + bt*3
+                          d.arc([gx-rb, gt-85-rb, gx+rb, gt-85+rb], 200, 340, fill=(61,220,132), width=3)
+                      d.text((gx-55+sh, gt+25), "*BZZZT!*", fill=(61,220,132), font=font_s)
+                      d.text((gx-115, gb+55), "NiagaraOS", fill=(240,248,255), font=font_b)
+              else:
+                  t, cx, cy = i-65, W//2, H//2-40
+                  if t < 5:
+                      cs, ang, p = 1.0-0.22*math.sin((t/4.0)*math.pi), 0.0, 1.0
+                      rc = 70 + t*22
+                      d.ellipse([cx-rc, cy-rc, cx+rc, cy+rc], outline=(255,255,255), width=3)
+                  elif t < 19:
+                      sp = (t-5)/13.0
+                      cs, ang, p = 1.05, 360.0*(1-(1-sp)**2), 1.0+0.12*math.sin(sp*math.pi)
+                  else:
+                      cs, ang, p = 1.0, 0.0, 1.0+0.15*math.sin(((t-19)/5.0)*math.pi)
+                  logo(d, cx, cy, sc=1.45*cs, ang=ang, p=p, glow=(t>=18))
+                  d.text((cx-120, cy+165), "Niagara OS", fill=(255,255,255), font=font_b)
+              im.save(f"/tmp/ba/part0/{i:03d}.png")
 
-          for i in range(25):
-              im = Image.new("RGB", (W, H), (0, 0, 0))
-              t = i / 24.0
-              sp = 1.35 * ((1 - t) ** 3) + 0.42 * (1 - (1 - t) ** 3)
-              logo(ImageDraw.Draw(im), CX, CY, 1.15, 0.0, (255,255,255) if t >= 0.85 else (0,210,255), sp, 1.0)
-              im.save(f"part0/{idx:03d}.png"); idx += 1
+          for j in range(20):
+              im = Image.new("RGB", (W, H), (10,14,22))
+              d = ImageDraw.Draw(im)
+              logo(d, W//2, H//2-40, sc=1.45, p=1.0+0.08*math.sin((j/20.0)*2*math.pi), glow=True)
+              d.text((W//2-120, H//2+125), "Niagara OS", fill=(255,255,255), font=font_b)
+              im.save(f"/tmp/ba/part1/{j:03d}.png")
 
-          random.seed(42)
-          drops = [(random.randint(80, W-80), random.randint(-900, -50), random.uniform(42, 68), random.uniform(0.32, 0.65), random.uniform(-6, 6), random.choice(PAL)) for _ in range(38)]
-          for i in range(45):
-              im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im)
-              if i < 16: logo(d, CX, CY, 1.15 * (1 - 0.02 * i), 0, (255,255,255), 0.42, 1 - i / 15.0)
-              for x, y0, vy, sc, rs, col in drops:
-                  y = y0 + vy * i
-                  if -120 <= y <= H + 120:
-                      al = max(0.0, min(1.0, (H - y) / 380.0)) * (1.0 if i < 32 else max(0.0, 1.0 - (i - 32) / 12.0))
-                      logo(d, x, y, sc, rs * i, col, 0.42, al)
-              im.save(f"part0/{idx:03d}.png"); idx += 1
+          open("/tmp/ba/desc.txt", "w").write("1200 1920 30\np 1 0 part0\np 0 0 part1\n")
+          dt = os.path.expanduser("~/rom/device/samsung/gta3xlwifi")
+          with zipfile.ZipFile(f"{dt}/prebuilt/bootanimation.zip", "w", zipfile.ZIP_STORED) as z:
+              z.write("/tmp/ba/desc.txt", "desc.txt")
+              for p in ("part0", "part1"):
+                  for fn in sorted(os.listdir(f"/tmp/ba/{p}")):
+                      z.write(f"/tmp/ba/{p}/{fn}", f"{p}/{fn}")
 
-          tb = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), "NiagaraOS", font=f_lg)
-          tx, ty = (W - (tb[2] - tb[0])) // 2, (H - (tb[3] - tb[1])) // 2
-          for i in range(15):
-              im = Image.new("RGB", (W, H), (0, 0, 0)); c = int(255 * (i + 1) / 15.0)
-              ImageDraw.Draw(im).text((tx, ty), "NiagaraOS", fill=(c, c, c), font=f_lg)
-              im.save(f"part0/{idx:03d}.png"); idx += 1
-
-          for i in range(30):
-              im = Image.new("RGB", (W, H), (0, 0, 0)); p = int(215 + 40 * math.sin(2 * math.pi * i / 30.0))
-              ImageDraw.Draw(im).text((tx, ty), "NiagaraOS", fill=(p, p, p), font=f_lg)
-              im.save(f"part1/{i:03d}.png")
-
-          wp = Image.new("RGB", (W, H))
-          px = wp.load()
-          for y in range(H):
-              t = y / (H - 1)
-              col = (int(10*(1-t)+14*t), int(14*(1-t)+42*t), int(32*(1-t)+64*t))
-              for x in range(W): px[x, y] = col
-          wd = ImageDraw.Draw(wp, "RGBA")
-          wy = int(H * 0.44)
-          for rad, al in [(460, 12), (340, 18), (230, 26)]:
-              wd.ellipse((CX-rad, wy-rad, CX+rad, wy+rad), fill=(0,210,255,al), outline=(0,220,255,al+15), width=2)
-          for w_i in range(5):
-              wd.line([(x, int(H*0.78)+w_i*36+math.sin((x/W)*2*math.pi+w_i*0.6)*28) for x in range(0, W+20, 20)], fill=(0,210,255,28), width=3)
-          logo(wd, CX, wy, 1.25, 0, (0, 225, 255), 0.9, 0.95)
-
-          for txt, fnt, yy, clr in [
-              ("N I A G A R A", f_lg, wy + 195, (245, 250, 255, 245)),
-              ("MINIMALIST  •  ADAPTIVE  •  CLEAN", f_md, wy + 295, (140, 215, 240, 210)),
-              ("NIAGARAOS  |  ANDROID 14  |  SM-T510", f_sm, int(H * 0.88), (210, 235, 250, 220))
-          ]:
-              b = wd.textbbox((0, 0), txt, font=fnt)
-              bx = (W - (b[2] - b[0])) // 2
-              if fnt == f_sm:
-                  wd.rounded_rectangle((bx-28, yy-14, bx+(b[2]-b[0])+28, yy+(b[3]-b[1])+14), radius=24, fill=(255,255,255,18), outline=(0,210,255,90), width=2)
-              wd.text((bx, yy), txt, fill=clr, font=fnt)
-          wp.save("/home/runner/lineage/device/samsung/gta3xlwifi/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.png")
+          wp = Image.new("RGB", (1920, 1200), (10,14,22))
+          wd = ImageDraw.Draw(wp)
+          for y in range(1200):
+              r = y/1200
+              wd.line([(0,y), (1920,y)], fill=(int(10+r*10), int(14+r*22), int(22+r*38)))
+          logo(wd, 1580, 560, sc=1.8, glow=True)
+          wd.text((1455, 785), "Niagara OS", fill=(220,245,255), font=font_b)
+          wp.save(f"{dt}/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.jpg", "JPEG", quality=95)
           EOF
 
-          printf "1200 1920 30\np 1 0 part0\np 0 0 part1\n" > desc.txt
-          mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
-          zip -0 -r ~/lineage/device/samsung/gta3xlwifi/prebuilt/bootanimation.zip desc.txt part0 part1
-          printf "\n# Custom NiagaraOS Boot Animation\nPRODUCT_COPY_FILES += device/samsung/gta3xlwifi/prebuilt/bootanimation.zip:\$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip\n" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          sed -i '/TARGET_BOOTANIMATION\|CustomLauncher/d' $DT/device.mk
+          printf 'TARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher\n' >> $DT/device.mk
 
-      - name: Download NikGapps Core (Android 14 / ARM64)
-        run: |
-          mkdir -p ~/gapps && cd ~/gapps
-          SF_RSS="https://""sourceforge.net""/projects/nikgapps/rss?path=/Releases/Android-14"
-          NIK_URL=$(curl -s "$SF_RSS" | grep -oE "https://sourceforge\.net[^\"<]*NikGapps-core-arm64-14-[^\"<]*\.zip/download" | head -n 1)
-          curl -L "$NIK_URL" -o NikGapps-core-arm64-14.zip
+          APK_URL=$(curl -s https://github.com | grep -o 'https://[^"]*\.apk' | head -n 1)
+          curl -fL "$APK_URL" -o $DT/prebuilt/CustomLauncher/CustomLauncher.apk
 
-      - name: Compile Android 14 ROM for gta3xlwifi
+          cat << 'EOF' > $DT/prebuilt/CustomLauncher/Android.bp
+          android_app_import {
+              name: "CustomLauncher",
+              apk: "CustomLauncher.apk",
+              presigned: true,
+              dex_preopt: { enabled: false },
+              privileged: true,
+              product_specific: true,
+              overrides: ["Launcher3"],
+          }
+          EOF
+
+      - name: Compile ROM
         run: |
-          cd ~/lineage
+          cd ~/rom
           source build/envsetup.sh
-          breakfast gta3xlwifi
-          mka bacon -j$(nproc)
-
-      - name: Upload ROM & NikGapps to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-a14-${{ github.run_number }}
-          name: SM-T510 Android 14 NiagaraOS + NikGapps Build #${{ github.run_number }}
-          files: |
-            ~/lineage/out/target/product/gta3xlwifi/lineage-21.0-*-UNOFFICIAL-gta3xlwifi.zip
-            ~/gapps/NikGapps-core-arm64-14.zip
+          lunch lineage_gta3xlwifi-userdebug
+          mka bacon -j$(nproc --all)
