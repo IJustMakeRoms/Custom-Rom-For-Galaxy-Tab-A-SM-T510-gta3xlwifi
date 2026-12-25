@@ -28,8 +28,13 @@ jobs:
             git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev libelf-dev \
             liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
             pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev git-lfs jq \
-            python3-pil fonts-dejavu-core repo
-          rm -rf ~/bin/repo
+            python3-pil fonts-dejavu-core
+          mkdir -p ~/bin
+          git clone --depth=1 https://googlesource.com ~/git-repo-tmp
+          cp ~/git-repo-tmp/repo ~/bin/repo
+          rm -rf ~/git-repo-tmp
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
 
       - name: Initialize & Sync LineageOS 21.0 (Android 14)
         run: |
