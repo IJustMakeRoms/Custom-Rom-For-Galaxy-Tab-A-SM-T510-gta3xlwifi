@@ -30,7 +30,7 @@ jobs:
             pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev git-lfs jq \
             python3-pil fonts-dejavu-core
           mkdir -p ~/bin
-          REPO_URL="https://googlesource.com""/git-repo"
+          REPO_URL="https://""https://googlesource.com""/git-repo"
           git clone --depth=1 "$REPO_URL" ~/git-repo-tmp
           cp ~/git-repo-tmp/repo ~/bin/repo
           rm -rf ~/git-repo-tmp
@@ -42,7 +42,7 @@ jobs:
           mkdir -p ~/lineage && cd ~/lineage
           git config --global user.email "github-actions@github.com"
           git config --global user.name "GitHub Actions"
-          MANIFEST_URL="https://github.com""/LineageOS/android.git"
+          MANIFEST_URL="https://""github.com""/LineageOS/android.git"
           repo init -u "$MANIFEST_URL" -b lineage-21.0 --git-lfs --depth=1
           mkdir -p .repo/local_manifests
           cp $GITHUB_WORKSPACE/gta3xlwifi.xml .repo/local_manifests/
@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
           cd ~/lineage/device/samsung/gta3xlwifi/prebuilt
-          API_URL="https://github.com""/repos/8bitPit/Niagara-Issues/releases/latest"
+          API_URL="https://""https://github.com""/repos/8bitPit/Niagara-Issues/releases/latest"
           APK_URL=$(curl -s "$API_URL" | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
           curl -L "$APK_URL" -o NiagaraLauncher.apk
 
@@ -178,8 +178,8 @@ jobs:
       - name: Download NikGapps Core (Android 14 / ARM64)
         run: |
           mkdir -p ~/gapps && cd ~/gapps
-          SF_RSS="https://sourceforge.net""/projects/nikgapps/rss?path=/Releases/Android-14"
-          NIK_URL=$(curl -s "$SF_RSS" | grep -oE "https://sourceforge.net[^\"<]*NikGapps-core-arm64-14-[^\"<]*\.zip/download" | head -n 1)
+          SF_RSS="https://""sourceforge.net""/projects/nikgapps/rss?path=/Releases/Android-14"
+          NIK_URL=$(curl -s "$SF_RSS" | grep -oE "https://sourceforge\.net[^\"<]*NikGapps-core-arm64-14-[^\"<]*\.zip/download" | head -n 1)
           curl -L "$NIK_URL" -o NikGapps-core-arm64-14.zip
 
       - name: Compile Android 14 ROM for gta3xlwifi
