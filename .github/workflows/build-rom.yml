@@ -50,13 +50,11 @@ jobs:
         run: |
           mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
           cd ~/lineage/device/samsung/gta3xlwifi/prebuilt
-
           APK_URL=$(curl -s https://github.com | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
           curl -L "$APK_URL" -o NiagaraLauncher.apk
 
           cat << 'EOF' > Android.mk
           LOCAL_PATH := $(call my-dir)
-
           include $(CLEAR_VARS)
           LOCAL_MODULE := NiagaraLauncher
           LOCAL_MODULE_TAGS := optional
@@ -69,13 +67,11 @@ jobs:
           include $(BUILD_PREBUILT)
           EOF
 
-          echo "" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
-          echo "# Prebuilt Niagara Launcher" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
-          echo "PRODUCT_PACKAGES += NiagaraLauncher" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          printf "\n# Prebuilt Niagara Launcher\nPRODUCT_PACKAGES += NiagaraLauncher\n" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
 
-      - name: Generate Custom NiagaraOS Boot Animation
+      - name: Generate Boot Animation & Default Wallpaper
         run: |
-          mkdir -p ~/bootanim/part0 ~/bootanim/part1
+          mkdir -p ~/bootanim/part0 ~/bootanim/part1 ~/lineage/device/samsung/gta3xlwifi/overlay/frameworks/base/core/res/res/drawable-nodpi
           cd ~/bootanim
 
           python3 - << 'EOF'
@@ -84,134 +80,98 @@ jobs:
 
           W, H = 1200, 1920
           CX, CY = W // 2, H // 2
+          PAL = [(0,210,255),(255,85,130),(120,110,255),(0,230,150),(255,180,40),(195,90,255),(65,165,255),(255,110,75)]
 
-          PALETTE = [
-              (0, 210, 255),
-              (255, 85, 130),
-              (120, 110, 255),
-              (0, 230, 150),
-              (255, 180, 40),
-              (195, 90, 255),
-              (65, 165, 255),
-              (255, 110, 75),
-          ]
-
-          def rot(x, y, ang_rad):
-              c, s = math.cos(ang_rad), math.sin(ang_rad)
+          def rot(x, y, a):
+              c, s = math.cos(a), math.sin(a)
               return (x * c - y * s, x * s + y * c)
 
-          def draw_niagara_logo(draw, cx, cy, scale, angle_deg, color, spread=1.0, alpha=1.0):
-              if alpha <= 0.02:
-                  return
-              col = tuple(int(ch * alpha) for ch in color)
-              ang = math.radians(angle_deg)
-              offsets = [-38 * spread, 0.0, 38 * spread]
-              heights = [75, 115, 75]
-              thickness = max(2, int(18 * scale))
-
-              for ox, hh in zip(offsets, heights):
-                  pts = []
-                  steps = 16
-                  for s_i in range(steps + 1):
-                      t = (s_i / steps) * 2.0 - 1.0
-                      ly = t * hh * scale
-                      lx = (ox + math.sin(t * math.pi) * 22.0) * scale
-                      rx, ry = rot(lx, ly, ang)
-                      pts.append((cx + rx, cy + ry))
-                  draw.line(pts, fill=col, width=thickness, joint="curve")
-                  r_cap = thickness // 2
+          def logo(draw, cx, cy, sc, ang, col, spr=1.0, al=1.0):
+              if al <= 0.02: return
+              c = tuple(int(v * al) for v in col)
+              r = math.radians(ang)
+              th = max(2, int(18 * sc))
+              for ox, hh in zip([-38 * spr, 0.0, 38 * spr], [75, 115, 75]):
+                  pts = [(cx + rot((ox + math.sin((s/16*2-1)*math.pi)*22)*sc, (s/16*2-1)*hh*sc, r)[0],
+                          cy + rot((ox + math.sin((s/16*2-1)*math.pi)*22)*sc, (s/16*2-1)*hh*sc, r)[1]) for s in range(17)]
+                  draw.line(pts, fill=c, width=th, joint="curve")
                   for px, py in (pts[0], pts[-1]):
-                      draw.ellipse((px - r_cap, py - r_cap, px + r_cap, py + r_cap), fill=col)
+                      draw.ellipse((px - th//2, py - th//2, px + th//2, py + th//2), fill=c)
 
-          try:
-              font_main = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 88)
-          except Exception:
-              font_main = ImageFont.load_default()
+          f_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
+          f_md = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28)
+          f_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
 
-          frame_idx = 0
-
+          idx = 0
           for i in range(90):
-              img = Image.new("RGB", (W, H), (0, 0, 0))
-              draw = ImageDraw.Draw(img)
+              im = Image.new("RGB", (W, H), (0, 0, 0))
               t = i / 89.0
-              scale = 1.0 + 0.32 * math.sin(t * 4 * math.pi)
-              angle = t * 360.0
-              color = PALETTE[(i // 8) % len(PALETTE)]
-              draw_niagara_logo(draw, CX, CY, scale, angle, color, spread=1.35, alpha=1.0)
-              img.save(f"part0/{frame_idx:03d}.png", "PNG")
-              frame_idx += 1
+              logo(ImageDraw.Draw(im), CX, CY, 1.0 + 0.32 * math.sin(t * 4 * math.pi), t * 360.0, PAL[(i // 8) % 8], 1.35, 1.0)
+              im.save(f"part0/{idx:03d}.png"); idx += 1
 
           for i in range(25):
-              img = Image.new("RGB", (W, H), (0, 0, 0))
-              draw = ImageDraw.Draw(img)
+              im = Image.new("RGB", (W, H), (0, 0, 0))
               t = i / 24.0
-              ease = 1.0 - (1.0 - t) ** 3
-              spread = 1.35 * (1.0 - ease) + 0.42 * ease
-              col = (255, 255, 255) if t >= 0.85 else (0, 210, 255)
-              draw_niagara_logo(draw, CX, CY, 1.15, 0.0, col, spread=spread, alpha=1.0)
-              img.save(f"part0/{frame_idx:03d}.png", "PNG")
-              frame_idx += 1
+              sp = 1.35 * ((1 - t) ** 3) + 0.42 * (1 - (1 - t) ** 3)
+              logo(ImageDraw.Draw(im), CX, CY, 1.15, 0.0, (255,255,255) if t >= 0.85 else (0,210,255), sp, 1.0)
+              im.save(f"part0/{idx:03d}.png"); idx += 1
 
           random.seed(42)
-          drops = [
-              {
-                  "x": random.randint(80, W - 80),
-                  "y0": random.randint(-900, -50),
-                  "vy": random.uniform(42.0, 68.0),
-                  "scale": random.uniform(0.32, 0.65),
-                  "rot_spd": random.uniform(-6.0, 6.0),
-                  "color": random.choice(PALETTE),
-              }
-              for _ in range(38)
-          ]
-
+          drops = [(random.randint(80, W-80), random.randint(-900, -50), random.uniform(42, 68), random.uniform(0.32, 0.65), random.uniform(-6, 6), random.choice(PAL)) for _ in range(38)]
           for i in range(45):
-              img = Image.new("RGB", (W, H), (0, 0, 0))
-              draw = ImageDraw.Draw(img)
-              t = i / 44.0
-              if t < 0.35:
-                  c_alpha = 1.0 - (t / 0.35)
-                  draw_niagara_logo(draw, CX, CY, 1.15 * (1.0 - 0.3 * t), 0.0, (255, 255, 255), spread=0.42, alpha=c_alpha)
+              im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im)
+              if i < 16: logo(d, CX, CY, 1.15 * (1 - 0.02 * i), 0, (255,255,255), 0.42, 1 - i / 15.0)
+              for x, y0, vy, sc, rs, col in drops:
+                  y = y0 + vy * i
+                  if -120 <= y <= H + 120:
+                      al = max(0.0, min(1.0, (H - y) / 380.0)) * (1.0 if i < 32 else max(0.0, 1.0 - (i - 32) / 12.0))
+                      logo(d, x, y, sc, rs * i, col, 0.42, al)
+              im.save(f"part0/{idx:03d}.png"); idx += 1
 
-              for d in drops:
-                  cur_y = d["y0"] + d["vy"] * i
-                  if -120 <= cur_y <= H + 120:
-                      bottom_fade = max(0.0, min(1.0, (H - cur_y) / 380.0))
-                      end_fade = 1.0 if i < 32 else max(0.0, 1.0 - (i - 32) / 12.0)
-                      draw_niagara_logo(draw, d["x"], cur_y, d["scale"], d["rot_spd"] * i, d["color"], spread=0.42, alpha=bottom_fade * end_fade)
-
-              img.save(f"part0/{frame_idx:03d}.png", "PNG")
-              frame_idx += 1
-
-          text = "NiagaraOS"
-          bbox = draw.textbbox((0, 0), text, font=font_main)
-          tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-          tx, ty = (W - tw) // 2, (H - th) // 2
-
+          tb = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), "NiagaraOS", font=f_lg)
+          tx, ty = (W - (tb[2] - tb[0])) // 2, (H - (tb[3] - tb[1])) // 2
           for i in range(15):
-              img = Image.new("RGB", (W, H), (0, 0, 0))
-              draw = ImageDraw.Draw(img)
-              c = int(255 * ((i + 1) / 15.0))
-              draw.text((tx, ty), text, fill=(c, c, c), font=font_main)
-              img.save(f"part0/{frame_idx:03d}.png", "PNG")
-              frame_idx += 1
+              im = Image.new("RGB", (W, H), (0, 0, 0)); c = int(255 * (i + 1) / 15.0)
+              ImageDraw.Draw(im).text((tx, ty), "NiagaraOS", fill=(c, c, c), font=f_lg)
+              im.save(f"part0/{idx:03d}.png"); idx += 1
 
           for i in range(30):
-              img = Image.new("RGB", (W, H), (0, 0, 0))
-              draw = ImageDraw.Draw(img)
-              pulse = int(215 + 40 * math.sin(2 * math.pi * i / 30.0))
-              draw.text((tx, ty), text, fill=(pulse, pulse, pulse), font=font_main)
-              img.save(f"part1/{i:03d}.png", "PNG")
+              im = Image.new("RGB", (W, H), (0, 0, 0)); p = int(215 + 40 * math.sin(2 * math.pi * i / 30.0))
+              ImageDraw.Draw(im).text((tx, ty), "NiagaraOS", fill=(p, p, p), font=f_lg)
+              im.save(f"part1/{i:03d}.png")
+
+          # Generate Custom Niagara Default Wallpaper
+          wp = Image.new("RGB", (W, H))
+          px = wp.load()
+          for y in range(H):
+              t = y / (H - 1)
+              col = (int(10*(1-t)+14*t), int(14*(1-t)+42*t), int(32*(1-t)+64*t))
+              for x in range(W): px[x, y] = col
+          wd = ImageDraw.Draw(wp, "RGBA")
+          wy = int(H * 0.44)
+          for rad, al in [(460, 12), (340, 18), (230, 26)]:
+              wd.ellipse((CX-rad, wy-rad, CX+rad, wy+rad), fill=(0,210,255,al), outline=(0,220,255,al+15), width=2)
+          for w_i in range(5):
+              wd.line([(x, int(H*0.78)+w_i*36+math.sin((x/W)*2*math.pi+w_i*0.6)*28) for x in range(0, W+20, 20)], fill=(0,210,255,28), width=3)
+          logo(wd, CX, wy, 1.25, 0, (0, 225, 255), 0.9, 0.95)
+
+          for txt, fnt, yy, clr in [
+              ("N I A G A R A", f_lg, wy + 195, (245, 250, 255, 245)),
+              ("MINIMALIST  •  ADAPTIVE  •  CLEAN", f_md, wy + 295, (140, 215, 240, 210)),
+              ("NIAGARAOS  |  ANDROID 14  |  SM-T510", f_sm, int(H * 0.88), (210, 235, 250, 220))
+          ]:
+              b = wd.textbbox((0, 0), txt, font=fnt)
+              bx = (W - (b[2] - b[0])) // 2
+              if fnt == f_sm:
+                  wd.rounded_rectangle((bx-28, yy-14, bx+(b[2]-b[0])+28, yy+(b[3]-b[1])+14), radius=24, fill=(255,255,255,18), outline=(0,210,255,90), width=2)
+              wd.text((bx, yy), txt, fill=clr, font=fnt)
+          wp.save("/home/runner/lineage/device/samsung/gta3xlwifi/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.png")
           EOF
 
           printf "1200 1920 30\np 1 0 part0\np 0 0 part1\n" > desc.txt
-
           mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
           zip -0 -r ~/lineage/device/samsung/gta3xlwifi/prebuilt/bootanimation.zip desc.txt part0 part1
-
-          echo "" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
-          echo "# Custom Generated NiagaraOS Boot Animation" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
-          echo "PRODUCT_COPY_FILES += device/samsung/gta3xlwifi/prebuilt/bootanimation.zip:\$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          printf "\n# Custom NiagaraOS Boot Animation\nPRODUCT_COPY_FILES += device/samsung/gta3xlwifi/prebuilt/bootanimation.zip:\$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip\n" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
 
       - name: Download NikGapps Core (Android 14 / ARM64)
         run: |
