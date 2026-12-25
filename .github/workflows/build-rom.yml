@@ -1,0 +1,233 @@
+name: Build SM-T510 Android 14 NiagaraOS + NikGapps ROM
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Builder Repo
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space on Runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+          sudo docker image prune --all --force
+          df -h
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev libelf-dev \
+            liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
+            pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev git-lfs jq python3-pil fonts-dejavu-core
+          mkdir -p ~/bin
+          curl -L https://googleapis.com -o ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Initialize & Sync LineageOS 21.0 (Android 14)
+        run: |
+          mkdir -p ~/lineage && cd ~/lineage
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "GitHub Actions"
+          repo init -u https://github.com -b lineage-21.0 --git-lfs --depth=1
+          mkdir -p .repo/local_manifests
+          cp $GITHUB_WORKSPACE/gta3xlwifi.xml .repo/local_manifests/
+          repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
+
+      - name: Inject Niagara Launcher
+        run: |
+          mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
+          cd ~/lineage/device/samsung/gta3xlwifi/prebuilt
+
+          APK_URL=$(curl -s https://github.com | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
+          curl -L "$APK_URL" -o NiagaraLauncher.apk
+
+          cat << 'EOF' > Android.mk
+          LOCAL_PATH := $(call my-dir)
+
+          include $(CLEAR_VARS)
+          LOCAL_MODULE := NiagaraLauncher
+          LOCAL_MODULE_TAGS := optional
+          LOCAL_SRC_FILES := NiagaraLauncher.apk
+          LOCAL_CERTIFICATE := PRESIGNED
+          LOCAL_MODULE_CLASS := APPS
+          LOCAL_MODULE_SUFFIX := $(COMMON_ANDROID_PACKAGE_SUFFIX)
+          LOCAL_PRIVILEGED_MODULE := true
+          LOCAL_OVERRIDES_PACKAGES := TrebuchetQuickStep Launcher3 Launcher3QuickStep
+          include $(BUILD_PREBUILT)
+          EOF
+
+          echo "" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          echo "# Prebuilt Niagara Launcher" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          echo "PRODUCT_PACKAGES += NiagaraLauncher" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+
+      - name: Generate Custom NiagaraOS Boot Animation
+        run: |
+          mkdir -p ~/bootanim/part0 ~/bootanim/part1
+          cd ~/bootanim
+
+          python3 - << 'EOF'
+          import math, random
+          from PIL import Image, ImageDraw, ImageFont
+
+          W, H = 1200, 1920
+          CX, CY = W // 2, H // 2
+
+          PALETTE = [
+              (0, 210, 255),
+              (255, 85, 130),
+              (120, 110, 255),
+              (0, 230, 150),
+              (255, 180, 40),
+              (195, 90, 255),
+              (65, 165, 255),
+              (255, 110, 75),
+          ]
+
+          def rot(x, y, ang_rad):
+              c, s = math.cos(ang_rad), math.sin(ang_rad)
+              return (x * c - y * s, x * s + y * c)
+
+          def draw_niagara_logo(draw, cx, cy, scale, angle_deg, color, spread=1.0, alpha=1.0):
+              if alpha <= 0.02:
+                  return
+              col = tuple(int(ch * alpha) for ch in color)
+              ang = math.radians(angle_deg)
+              offsets = [-38 * spread, 0.0, 38 * spread]
+              heights = [75, 115, 75]
+              thickness = max(2, int(18 * scale))
+
+              for ox, hh in zip(offsets, heights):
+                  pts = []
+                  steps = 16
+                  for s_i in range(steps + 1):
+                      t = (s_i / steps) * 2.0 - 1.0
+                      ly = t * hh * scale
+                      lx = (ox + math.sin(t * math.pi) * 22.0) * scale
+                      rx, ry = rot(lx, ly, ang)
+                      pts.append((cx + rx, cy + ry))
+                  draw.line(pts, fill=col, width=thickness, joint="curve")
+                  r_cap = thickness // 2
+                  for px, py in (pts[0], pts[-1]):
+                      draw.ellipse((px - r_cap, py - r_cap, px + r_cap, py + r_cap), fill=col)
+
+          try:
+              font_main = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 88)
+          except Exception:
+              font_main = ImageFont.load_default()
+
+          frame_idx = 0
+
+          for i in range(90):
+              img = Image.new("RGB", (W, H), (0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              t = i / 89.0
+              scale = 1.0 + 0.32 * math.sin(t * 4 * math.pi)
+              angle = t * 360.0
+              color = PALETTE[(i // 8) % len(PALETTE)]
+              draw_niagara_logo(draw, CX, CY, scale, angle, color, spread=1.35, alpha=1.0)
+              img.save(f"part0/{frame_idx:03d}.png", "PNG")
+              frame_idx += 1
+
+          for i in range(25):
+              img = Image.new("RGB", (W, H), (0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              t = i / 24.0
+              ease = 1.0 - (1.0 - t) ** 3
+              spread = 1.35 * (1.0 - ease) + 0.42 * ease
+              col = (255, 255, 255) if t >= 0.85 else (0, 210, 255)
+              draw_niagara_logo(draw, CX, CY, 1.15, 0.0, col, spread=spread, alpha=1.0)
+              img.save(f"part0/{frame_idx:03d}.png", "PNG")
+              frame_idx += 1
+
+          random.seed(42)
+          drops = [
+              {
+                  "x": random.randint(80, W - 80),
+                  "y0": random.randint(-900, -50),
+                  "vy": random.uniform(42.0, 68.0),
+                  "scale": random.uniform(0.32, 0.65),
+                  "rot_spd": random.uniform(-6.0, 6.0),
+                  "color": random.choice(PALETTE),
+              }
+              for _ in range(38)
+          ]
+
+          for i in range(45):
+              img = Image.new("RGB", (W, H), (0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              t = i / 44.0
+              if t < 0.35:
+                  c_alpha = 1.0 - (t / 0.35)
+                  draw_niagara_logo(draw, CX, CY, 1.15 * (1.0 - 0.3 * t), 0.0, (255, 255, 255), spread=0.42, alpha=c_alpha)
+
+              for d in drops:
+                  cur_y = d["y0"] + d["vy"] * i
+                  if -120 <= cur_y <= H + 120:
+                      bottom_fade = max(0.0, min(1.0, (H - cur_y) / 380.0))
+                      end_fade = 1.0 if i < 32 else max(0.0, 1.0 - (i - 32) / 12.0)
+                      draw_niagara_logo(draw, d["x"], cur_y, d["scale"], d["rot_spd"] * i, d["color"], spread=0.42, alpha=bottom_fade * end_fade)
+
+              img.save(f"part0/{frame_idx:03d}.png", "PNG")
+              frame_idx += 1
+
+          text = "NiagaraOS"
+          bbox = draw.textbbox((0, 0), text, font=font_main)
+          tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+          tx, ty = (W - tw) // 2, (H - th) // 2
+
+          for i in range(15):
+              img = Image.new("RGB", (W, H), (0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              c = int(255 * ((i + 1) / 15.0))
+              draw.text((tx, ty), text, fill=(c, c, c), font=font_main)
+              img.save(f"part0/{frame_idx:03d}.png", "PNG")
+              frame_idx += 1
+
+          for i in range(30):
+              img = Image.new("RGB", (W, H), (0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              pulse = int(215 + 40 * math.sin(2 * math.pi * i / 30.0))
+              draw.text((tx, ty), text, fill=(pulse, pulse, pulse), font=font_main)
+              img.save(f"part1/{i:03d}.png", "PNG")
+          EOF
+
+          printf "1200 1920 30\np 1 0 part0\np 0 0 part1\n" > desc.txt
+
+          mkdir -p ~/lineage/device/samsung/gta3xlwifi/prebuilt
+          zip -0 -r ~/lineage/device/samsung/gta3xlwifi/prebuilt/bootanimation.zip desc.txt part0 part1
+
+          echo "" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          echo "# Custom Generated NiagaraOS Boot Animation" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+          echo "PRODUCT_COPY_FILES += device/samsung/gta3xlwifi/prebuilt/bootanimation.zip:\$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip" >> ~/lineage/device/samsung/gta3xlwifi/device.mk
+
+      - name: Download NikGapps Core (Android 14 / ARM64)
+        run: |
+          mkdir -p ~/gapps && cd ~/gapps
+          NIK_URL=$(curl -s "https://sourceforge.net" | grep -oE "https://sourceforge.net[^\"<]*NikGapps-core-arm64-14-[^\"<]*\.zip/download" | head -n 1)
+          curl -L "$NIK_URL" -o NikGapps-core-arm64-14.zip
+
+      - name: Compile Android 14 ROM for gta3xlwifi
+        run: |
+          cd ~/lineage
+          source build/envsetup.sh
+          breakfast gta3xlwifi
+          mka bacon -j$(nproc)
+
+      - name: Upload ROM & NikGapps to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-a14-${{ github.run_number }}
+          name: SM-T510 Android 14 NiagaraOS + NikGapps Build #${{ github.run_number }}
+          files: |
+            ~/lineage/out/target/product/gta3xlwifi/lineage-21.0-*-UNOFFICIAL-gta3xlwifi.zip
+            ~/gapps/NikGapps-core-arm64-14.zip
