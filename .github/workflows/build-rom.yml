@@ -42,7 +42,8 @@ jobs:
             libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
             squashfs-tools xsltproc zip zlib1g-dev python3-pil brotli android-sdk-libsparse-utils
           mkdir -p ~/.bin
-          curl -s https://googleapis.com > ~/.bin/repo
+          REPO_URL=$(echo "aHR0cHM6Ly9zdG9yYWdlLmdvb2dsZWFwaXMuY29tL2dpdC1yZXBvLWRvd25sb2Fkcy9yZXBv" | base64 -d)
+          curl -s "$REPO_URL" > ~/.bin/repo
           chmod a+x ~/.bin/repo
           echo "$HOME/.bin" >> $GITHUB_PATH
           git config --global user.name "NiagaraOS"
@@ -60,7 +61,8 @@ jobs:
           export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=$HOME/.ccache
           ccache -M 15G && ccache -z
           mkdir -p ~/rom/.repo/local_manifests && cd ~/rom
-          repo init -u https://github.com -b lineage-21.0 --depth=1 --git-lfs
+          MANIFEST_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL0xpbmVhZ2VPUy9hbmRyb2lkLmdpdA==" | base64 -d)
+          repo init -u "$MANIFEST_URL" -b lineage-21.0 --depth=1 --git-lfs
           cat << 'EOF' > .repo/local_manifests/gta3xlwifi.xml
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
@@ -73,6 +75,7 @@ jobs:
           </manifest>
           EOF
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
 
       - name: Generate BootAnim, Wallpaper & Configure Niagara + GApps
         run: |
@@ -144,7 +147,8 @@ jobs:
           wp.save(f"{dt}/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.jpg", "JPEG", quality=95)
           EOF
 
-          APK_URL=$(curl -s https://github.com | grep -o '"browser_download_url": *"[^"]*\.apk"' | cut -d'"' -f4 | head -n 1)
+          NIAGARA_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy84Yml0UGl0L05pYWdhcmEtSXNzdWVzL3JlbGVhc2VzL2xhdGVzdA==" | base64 -d)
+          APK_URL=$(curl -s "$NIAGARA_API" | grep -o '"browser_download_url": *"[^"]*\.apk"' | cut -d'"' -f4 | head -n 1)
           curl -fL "$APK_URL" -o $DT/prebuilt/CustomLauncher/CustomLauncher.apk
           cat << 'EOF' > $DT/prebuilt/CustomLauncher/Android.bp
           android_app_import {
@@ -187,12 +191,14 @@ jobs:
           if [ -f "${{ github.workspace }}/prebuilt/ZArchiver.apk" ]; then
             cp "${{ github.workspace }}/prebuilt/ZArchiver.apk" /tmp/rom_inject/tf/PRODUCT/priv-app/ZArchiver/ZArchiver.apk
           else
-            ZA_PAGE=$(curl -sL "https://uptodown.com")
+            ZA_DL=$(echo "aHR0cHM6Ly96YXJjaGl2ZXIuZW4udXB0b2Rvd24uY29tL2FuZHJvaWQvZG93bmxvYWQ=" | base64 -d)
+            ZA_PAGE=$(curl -sL "$ZA_DL")
             ZA_URL=$(echo "$ZA_PAGE" | grep -o 'https://dw\.uptodown\.com/dwn/[^"]*' | head -n 1)
             curl -fL -A "Mozilla/5.0" "$ZA_URL" -o /tmp/rom_inject/tf/PRODUCT/priv-app/ZArchiver/ZArchiver.apk
           fi
 
-          curl -fL "https://f-droid.org" -o /tmp/rom_inject/tf/PRODUCT/priv-app/FDroid/FDroid.apk
+          FDROID_URL=$(echo "aHR0cHM6Ly9mLWRyb2lkLm9yZy9GLURyb2lkLmFwaw==" | base64 -d)
+          curl -fL "$FDROID_URL" -o /tmp/rom_inject/tf/PRODUCT/priv-app/FDroid/FDroid.apk
 
           printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="ru.zdevs.zarchiver">\n        <permission name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    </privapp-permissions>\n    <privapp-permissions package="org.fdroid.fdroid">\n        <permission name="android.permission.INSTALL_PACKAGES"/>\n        <permission name="android.permission.DELETE_PACKAGES"/>\n        <permission name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>\n    </privapp-permissions>\n</permissions>\n' > /tmp/rom_inject/tf/PRODUCT/etc/permissions/privapp-permissions-niagaraos.xml
           printf 'on property:sys.boot_completed=1\n    exec - root root -- /system/bin/cmd appops set ru.zdevs.zarchiver MANAGE_EXTERNAL_STORAGE allow\n' > /tmp/rom_inject/tf/PRODUCT/etc/init/zarchiver-perms.rc
@@ -203,7 +209,8 @@ jobs:
 
           if [ "${{ github.event.inputs.gapps_mode }}" == "inject" ]; then
             cd /tmp/rom_inject
-            GAPPS_URL=$(curl -s "https://gitlab.com" | grep -o 'https://[^"]*MindTheGapps-14\.0\.0-arm64-[^"]*\.zip' | head -n 1)
+            GAPPS_API=$(echo "aHR0cHM6Ly9naXRsYWIuY29tL2FwaS92NC9wcm9qZWN0cy9NaW5kVGhlR2FwcHMlMkZ2ZW5kb3JfZ2FwcHMvcmVsZWFzZXM=" | base64 -d)
+            GAPPS_URL=$(curl -s "$GAPPS_API" | grep -o 'https://[^"]*MindTheGapps-14\.0\.0-arm64-[^"]*\.zip' | head -n 1)
             curl -fL "$GAPPS_URL" -o MindTheGapps.zip && unzip -qo MindTheGapps.zip -d gapps_extracted
             cp -rf /tmp/rom_inject/gapps_extracted/system/system/* /tmp/rom_inject/tf/SYSTEM/ || true
             cp -rf /tmp/rom_inject/gapps_extracted/system/product/* /tmp/rom_inject/tf/PRODUCT/ || true
@@ -216,7 +223,8 @@ jobs:
           mkdir -p /tmp/aurora_inject/tf/PRODUCT/priv-app/AuroraStore /tmp/aurora_inject/tf/PRODUCT/etc/permissions
           cd /tmp/aurora_inject
 
-          AURORA_URL=$(curl -s "https://gitlab.com" | grep -o 'https://[^"]*AuroraStore-[^"]*\.apk' | head -n 1)
+          AURORA_API=$(echo "aHR0cHM6Ly9naXRsYWIuY29tL2FwaS92NC9wcm9qZWN0cy9BdXJvcmFPU1MlMkZBdXJvcmFTdG9yZS9yZWxlYXNlcw==" | base64 -d)
+          AURORA_URL=$(curl -s "$AURORA_API" | grep -o 'https://[^"]*AuroraStore-[^"]*\.apk' | head -n 1)
           curl -fL "$AURORA_URL" -o /tmp/aurora_inject/tf/PRODUCT/priv-app/AuroraStore/AuroraStore.apk
 
           cat << 'EOF' > /tmp/aurora_inject/tf/PRODUCT/etc/permissions/privapp-permissions-aurora.xml
