@@ -1,62 +1,100 @@
 name: Build SM-T510 NiagaraOS ROM
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+    inputs:
+      clean_build:
+        description: 'Clean out/ directory before building'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+      gapps_mode:
+        description: 'How to include GApps'
+        required: false
+        default: 'compile'
+        type: choice
+        options: ['compile', 'inject', 'none']
 
 jobs:
   build-gta3xlwifi:
     runs-on: ubuntu-latest
     steps:
-      - name: Free Disk Space & Install Dependencies
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo apt-get update && sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses6 libncurses-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3-pil
-          mkdir -p ~/.bin && curl -s https://googleapis.com > ~/.bin/repo && chmod a+x ~/.bin/repo
-          echo "$HOME/.bin" >> $GITHUB_PATH
-          git config --global user.name "NiagaraOS" && git config --global user.email "builder@niagara.os"
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - name: Sync ROM Source & gta3xlwifi Trees
+      - name: Maximize Free Disk Space & Configure Swap
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install Dependencies & Repo Tool
         run: |
+          sudo apt-get update && sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses6 libncurses-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev python3-pil brotli android-sdk-libsparse-utils
+          mkdir -p ~/.bin
+          curl -s https://googleapis.com > ~/.bin/repo
+          chmod a+x ~/.bin/repo
+          echo "$HOME/.bin" >> $GITHUB_PATH
+          git config --global user.name "NiagaraOS"
+          git config --global user.email "builder@niagara.os"
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-gta3xlwifi-${{ github.run_id }}
+          restore-keys: ccache-gta3xlwifi-
+
+      - name: Sync ROM Source, Device Trees & MindTheGapps
+        run: |
+          export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=$HOME/.ccache
+          ccache -M 15G && ccache -z
           mkdir -p ~/rom/.repo/local_manifests && cd ~/rom
           repo init -u https://github.com -b lineage-21.0 --depth=1 --git-lfs
-
           cat << 'EOF' > .repo/local_manifests/gta3xlwifi.xml
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
+            <remote name="gitlab" fetch="https://gitlab.com" />
             <project name="gta3xlwifi-dev/device_samsung_gta3xlwifi" path="device/samsung/gta3xlwifi" remote="github" revision="main" />
             <project name="gta3xlwifi-dev/android_kernel_gta3xlwifi" path="kernel/samsung/exynos7904" remote="github" revision="main" />
+            <project name="gta3xlwifi-dev/proprietary_vendor_samsung_gta3xlwifi" path="vendor/samsung/gta3xlwifi" remote="github" revision="main" />
             <project name="LineageOS/android_hardware_samsung" path="hardware/samsung" remote="github" revision="lineage-21" />
+            <project name="MindTheGapps/vendor_gapps" path="vendor/gapps" remote="gitlab" revision="udc" />
           </manifest>
           EOF
-
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
-      - name: Generate BootAnim, Wallpaper & Fetch Niagara APK
+      - name: Generate BootAnim, Wallpaper & Configure Niagara + GApps
         run: |
           DT=~/rom/device/samsung/gta3xlwifi
-          mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi
-
+          mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi $DT/overlay/frameworks/base/core/res/res/values
           python3 - << 'EOF'
           import os, zipfile, math
           from PIL import Image, ImageDraw, ImageFont
-
-          os.makedirs("/tmp/ba/part0", exist_ok=True)
-          os.makedirs("/tmp/ba/part1", exist_ok=True)
+          os.makedirs("/tmp/ba/part0", exist_ok=True); os.makedirs("/tmp/ba/part1", exist_ok=True)
           W, H = 600, 960
-          font_b = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
-          font_s = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
-
+          fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
+          fs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
           def logo(d, cx, cy, sc=1.0, ang=0.0, p=1.0, glow=False):
-              s, rad = 60*sc*p, math.radians(ang)
-              ca, sa = math.cos(rad), math.sin(rad)
+              s, rad = 60*sc*p, math.radians(ang); ca, sa = math.cos(rad), math.sin(rad)
               rot = lambda x, y: (cx + x*ca - y*sa, cy + x*sa + y*ca)
               if glow:
-                  for r in (24, 16, 8):
-                      d.ellipse([cx-s*1.4-r, cy-s*1.4-r, cx+s*1.4+r, cy+s*1.4+r], outline=(0,210,255), width=2)
+                  for r in (24, 16, 8): d.ellipse([cx-s*1.4-r, cy-s*1.4-r, cx+s*1.4+r, cy+s*1.4+r], outline=(0,210,255), width=2)
               d.ellipse([cx-s*1.3, cy-s*1.3, cx+s*1.3, cy+s*1.3], fill=(20,28,42), outline=(0,210,255), width=max(2,int(4*sc)))
               w = max(4, int(14*sc*p))
               d.line([rot(-0.55*s, 0.6*s), rot(-0.55*s, -0.6*s)], fill=(0,225,255), width=w)
               d.line([rot(0.55*s, 0.6*s), rot(0.55*s, -0.6*s)], fill=(0,160,255), width=w)
               d.line([rot(-0.55*s, -0.55*s), rot(0.55*s, 0.55*s)], fill=(110,245,255), width=w)
-
           def bot(d, x, y, ph=0.0):
               s, g = 38, (61,220,132)
               d.rounded_rectangle([x-s, y-s*0.6, x+s, y+s*0.9], radius=8, fill=g)
@@ -68,77 +106,46 @@ jobs:
               lo = math.sin(ph)*s*0.25
               d.rounded_rectangle([x-s*0.55, y+s*0.8, x-s*0.2, y+s*1.45+lo], radius=4, fill=g)
               d.rounded_rectangle([x+s*0.2, y+s*0.8, x+s*0.55, y+s*1.45-lo], radius=4, fill=g)
-
           for i in range(90):
-              im = Image.new("RGB", (W, H), (10,14,22))
-              d = ImageDraw.Draw(im)
+              im = Image.new("RGB", (W, H), (10,14,22)); d = ImageDraw.Draw(im)
               if i < 65:
                   gx, gt, gb = W//2, 260, 620
-                  d.rectangle([gx-140, gt, gx-115, gb], fill=(55,68,88))
-                  d.rectangle([gx+115, gt, gx+140, gb], fill=(55,68,88))
-                  d.rectangle([gx-150, gt-25, gx+150, gt+10], fill=(40,52,70))
-                  d.line([60, gb, W-60, gb], fill=(45,58,78), width=4)
-                  logo(d, gx, gt-85, sc=0.85)
-                  bot(d, int(110 + min(1.0, i/45.0)*(gx-110)), gb-58, ph=i*0.6)
+                  d.rectangle([gx-140, gt, gx-115, gb], fill=(55,68,88)); d.rectangle([gx+115, gt, gx+140, gb], fill=(55,68,88))
+                  d.rectangle([gx-150, gt-25, gx+150, gt+10], fill=(40,52,70)); d.line([60, gb, W-60, gb], fill=(45,58,78), width=4)
+                  logo(d, gx, gt-85, sc=0.85); bot(d, int(110 + min(1.0, i/45.0)*(gx-110)), gb-58, ph=i*0.6)
                   if i < 45:
                       bc = (0,210,255) if (i%6<3) else (0,130,180)
-                      d.line([gx-115, gt+40, gx-115, gb-10], fill=bc, width=3)
-                      d.line([gx+115, gt+40, gx+115, gb-10], fill=bc, width=3)
+                      d.line([gx-115, gt+40, gx-115, gb-10], fill=bc, width=3); d.line([gx+115, gt+40, gx+115, gb-10], fill=bc, width=3)
                   else:
-                      bt = i - 45
-                      sh = (-6 if bt%2==0 else 6) if bt<10 else 0
+                      bt = i - 45; sh = (-6 if bt%2==0 else 6) if bt<10 else 0
                       d.rectangle([gx-142+sh, gt-27, gx+142+sh, gb], outline=(61,220,132), width=5)
-                      for r in (172, 194, 216):
-                          rb = r + bt*3
-                          d.arc([gx-rb, gt-85-rb, gx+rb, gt-85+rb], 200, 340, fill=(61,220,132), width=3)
-                      d.text((gx-55+sh, gt+25), "*BZZZT!*", fill=(61,220,132), font=font_s)
-                      d.text((gx-115, gb+55), "NiagaraOS", fill=(240,248,255), font=font_b)
+                      for r in (172, 194, 216): rb = r + bt*3; d.arc([gx-rb, gt-85-rb, gx+rb, gt-85+rb], 200, 340, fill=(61,220,132), width=3)
+                      d.text((gx-55+sh, gt+25), "*BZZZT!*", fill=(61,220,132), font=fs); d.text((gx-115, gb+55), "NiagaraOS", fill=(240,248,255), font=fb)
               else:
                   t, cx, cy = i-65, W//2, H//2-40
-                  if t < 5:
-                      cs, ang, p = 1.0-0.22*math.sin((t/4.0)*math.pi), 0.0, 1.0
-                      rc = 70 + t*22
-                      d.ellipse([cx-rc, cy-rc, cx+rc, cy+rc], outline=(255,255,255), width=3)
-                  elif t < 19:
-                      sp = (t-5)/13.0
-                      cs, ang, p = 1.05, 360.0*(1-(1-sp)**2), 1.0+0.12*math.sin(sp*math.pi)
-                  else:
-                      cs, ang, p = 1.0, 0.0, 1.0+0.15*math.sin(((t-19)/5.0)*math.pi)
-                  logo(d, cx, cy, sc=1.45*cs, ang=ang, p=p, glow=(t>=18))
-                  d.text((cx-120, cy+165), "Niagara OS", fill=(255,255,255), font=font_b)
+                  if t < 5: cs, ang, p, rc = 1.0-0.22*math.sin((t/4.0)*math.pi), 0.0, 1.0, 70+t*22; d.ellipse([cx-rc, cy-rc, cx+rc, cy+rc], outline=(255,255,255), width=3)
+                  elif t < 19: sp = (t-5)/13.0; cs, ang, p = 1.05, 360.0*(1-(1-sp)**2), 1.0+0.12*math.sin(sp*math.pi)
+                  else: cs, ang, p = 1.0, 0.0, 1.0+0.15*math.sin(((t-19)/5.0)*math.pi)
+                  logo(d, cx, cy, sc=1.45*cs, ang=ang, p=p, glow=(t>=18)); d.text((cx-120, cy+165), "Niagara OS", fill=(255,255,255), font=fb)
               im.save(f"/tmp/ba/part0/{i:03d}.png")
-
           for j in range(20):
-              im = Image.new("RGB", (W, H), (10,14,22))
-              d = ImageDraw.Draw(im)
-              logo(d, W//2, H//2-40, sc=1.45, p=1.0+0.08*math.sin((j/20.0)*2*math.pi), glow=True)
-              d.text((W//2-120, H//2+125), "Niagara OS", fill=(255,255,255), font=font_b)
+              im = Image.new("RGB", (W, H), (10,14,22)); d = ImageDraw.Draw(im)
+              logo(d, W//2, H//2-40, sc=1.45, p=1.0+0.08*math.sin((j/20.0)*2*math.pi), glow=True); d.text((W//2-120, H//2+125), "Niagara OS", fill=(255,255,255), font=fb)
               im.save(f"/tmp/ba/part1/{j:03d}.png")
-
           open("/tmp/ba/desc.txt", "w").write("1200 1920 30\np 1 0 part0\np 0 0 part1\n")
           dt = os.path.expanduser("~/rom/device/samsung/gta3xlwifi")
           with zipfile.ZipFile(f"{dt}/prebuilt/bootanimation.zip", "w", zipfile.ZIP_STORED) as z:
               z.write("/tmp/ba/desc.txt", "desc.txt")
               for p in ("part0", "part1"):
-                  for fn in sorted(os.listdir(f"/tmp/ba/{p}")):
-                      z.write(f"/tmp/ba/{p}/{fn}", f"{p}/{fn}")
-
-          wp = Image.new("RGB", (1920, 1200), (10,14,22))
-          wd = ImageDraw.Draw(wp)
-          for y in range(1200):
-              r = y/1200
-              wd.line([(0,y), (1920,y)], fill=(int(10+r*10), int(14+r*22), int(22+r*38)))
-          logo(wd, 1580, 560, sc=1.8, glow=True)
-          wd.text((1455, 785), "Niagara OS", fill=(220,245,255), font=font_b)
+                  for fn in sorted(os.listdir(f"/tmp/ba/{p}")): z.write(f"/tmp/ba/{p}/{fn}", f"{p}/{fn}")
+          wp = Image.new("RGB", (1920, 1200), (10,14,22)); wd = ImageDraw.Draw(wp)
+          for y in range(1200): r = y/1200; wd.line([(0,y), (1920,y)], fill=(int(10+r*10), int(14+r*22), int(22+r*38)))
+          logo(wd, 1580, 560, sc=1.8, glow=True); wd.text((1455, 785), "Niagara OS", fill=(220,245,255), font=fb)
           wp.save(f"{dt}/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.jpg", "JPEG", quality=95)
           EOF
 
-          sed -i '/TARGET_BOOTANIMATION\|CustomLauncher/d' $DT/device.mk
-          printf 'TARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher\n' >> $DT/device.mk
-
-          APK_URL=$(curl -s https://github.com | grep -o 'https://[^"]*\.apk' | head -n 1)
+          APK_URL=$(curl -s https://github.com | grep -o '"browser_download_url": *"[^"]*\.apk"' | cut -d'"' -f4 | head -n 1)
           curl -fL "$APK_URL" -o $DT/prebuilt/CustomLauncher/CustomLauncher.apk
-
           cat << 'EOF' > $DT/prebuilt/CustomLauncher/Android.bp
           android_app_import {
               name: "CustomLauncher",
@@ -147,21 +154,96 @@ jobs:
               dex_preopt: { enabled: false },
               privileged: true,
               product_specific: true,
-              overrides: ["Launcher3"],
+              overrides: ["Launcher3", "Launcher3QuickStep", "TrebuchetQuickStep"],
           }
           EOF
 
-      - name: Compile ROM
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="config_defaultHomeComponent" translatable="false">bitpit.launcher/.ui.HomeActivity</string>\n</resources>\n' > $DT/overlay/frameworks/base/core/res/res/values/niagara_launcher.xml
+          sed -i '/TARGET_BOOTANIMATION\|CustomLauncher\|vendor\/gapps\|WITH_GMS\|TARGET_GAPPS_ARCH/d' $DT/device.mk
+          printf '\nTARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher\n' >> $DT/device.mk
+          if [ "${{ github.event.inputs.gapps_mode }}" == "compile" ]; then
+            echo 'WITH_GMS := true' >> $DT/device.mk
+            echo 'TARGET_GAPPS_ARCH := arm64' >> $DT/device.mk
+            [ -f ~/rom/vendor/gapps/arm64/arm64-vendor.mk ] && echo '$(call inherit-product, vendor/gapps/arm64/arm64-vendor.mk)' >> $DT/device.mk
+            [ -f ~/rom/vendor/gapps/gapps.mk ] && echo '$(call inherit-product, vendor/gapps/gapps.mk)' >> $DT/device.mk
+          fi
+
+      - name: Compile ROM & Inject ZArchiver, F-Droid (+ Optional GApps)
         run: |
-          cd ~/rom
-          source build/envsetup.sh
+          export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=$HOME/.ccache
+          cd ~/rom && source build/envsetup.sh
           lunch lineage_gta3xlwifi-userdebug
+          [ "${{ github.event.inputs.clean_build }}" == "true" ] && mka installclean
           mka bacon -j$(nproc --all)
+          ccache -s
+
+          mkdir -p /tmp/rom_inject/tf \
+                   /tmp/rom_inject/tf/PRODUCT/priv-app/ZArchiver \
+                   /tmp/rom_inject/tf/PRODUCT/priv-app/FDroid \
+                   /tmp/rom_inject/tf/PRODUCT/etc/permissions \
+                   /tmp/rom_inject/tf/PRODUCT/etc/init
+          cd /tmp/rom_inject
+
+          if [ -f "${{ github.workspace }}/prebuilt/ZArchiver.apk" ]; then
+            cp "${{ github.workspace }}/prebuilt/ZArchiver.apk" /tmp/rom_inject/tf/PRODUCT/priv-app/ZArchiver/ZArchiver.apk
+          else
+            ZA_PAGE=$(curl -sL "https://uptodown.com")
+            ZA_URL=$(echo "$ZA_PAGE" | grep -o 'https://dw\.uptodown\.com/dwn/[^"]*' | head -n 1)
+            curl -fL -A "Mozilla/5.0" "$ZA_URL" -o /tmp/rom_inject/tf/PRODUCT/priv-app/ZArchiver/ZArchiver.apk
+          fi
+
+          curl -fL "https://f-droid.org" -o /tmp/rom_inject/tf/PRODUCT/priv-app/FDroid/FDroid.apk
+
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="ru.zdevs.zarchiver">\n        <permission name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    </privapp-permissions>\n    <privapp-permissions package="org.fdroid.fdroid">\n        <permission name="android.permission.INSTALL_PACKAGES"/>\n        <permission name="android.permission.DELETE_PACKAGES"/>\n        <permission name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>\n    </privapp-permissions>\n</permissions>\n' > /tmp/rom_inject/tf/PRODUCT/etc/permissions/privapp-permissions-niagaraos.xml
+          printf 'on property:sys.boot_completed=1\n    exec - root root -- /system/bin/cmd appops set ru.zdevs.zarchiver MANAGE_EXTERNAL_STORAGE allow\n' > /tmp/rom_inject/tf/PRODUCT/etc/init/zarchiver-perms.rc
+
+          cd ~/rom
+          TARGET_FILES=$(ls out/target/product/gta3xlwifi/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip | head -n 1)
+          unzip -qo "$TARGET_FILES" -d /tmp/rom_inject/tf
+
+          if [ "${{ github.event.inputs.gapps_mode }}" == "inject" ]; then
+            cd /tmp/rom_inject
+            GAPPS_URL=$(curl -s "https://gitlab.com" | grep -o 'https://[^"]*MindTheGapps-14\.0\.0-arm64-[^"]*\.zip' | head -n 1)
+            curl -fL "$GAPPS_URL" -o MindTheGapps.zip && unzip -qo MindTheGapps.zip -d gapps_extracted
+            cp -rf /tmp/rom_inject/gapps_extracted/system/system/* /tmp/rom_inject/tf/SYSTEM/ || true
+            cp -rf /tmp/rom_inject/gapps_extracted/system/product/* /tmp/rom_inject/tf/PRODUCT/ || true
+          fi
+
+          cd /tmp/rom_inject/tf && zip -qry /tmp/rom_inject/injected-target-files.zip .
+
+      - name: Inject Aurora Store & Build Final ROM
+        run: |
+          mkdir -p /tmp/aurora_inject/tf/PRODUCT/priv-app/AuroraStore /tmp/aurora_inject/tf/PRODUCT/etc/permissions
+          cd /tmp/aurora_inject
+
+          AURORA_URL=$(curl -s "https://gitlab.com" | grep -o 'https://[^"]*AuroraStore-[^"]*\.apk' | head -n 1)
+          curl -fL "$AURORA_URL" -o /tmp/aurora_inject/tf/PRODUCT/priv-app/AuroraStore/AuroraStore.apk
+
+          cat << 'EOF' > /tmp/aurora_inject/tf/PRODUCT/etc/permissions/privapp-permissions-aurora.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <permissions>
+              <privapp-permissions package="com.aurora.store">
+                  <permission name="android.permission.INSTALL_PACKAGES"/>
+                  <permission name="android.permission.DELETE_PACKAGES"/>
+                  <permission name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+              </privapp-permissions>
+          </permissions>
+          EOF
+
+          unzip -qo /tmp/rom_inject/injected-target-files.zip -d /tmp/aurora_inject/tf
+          cd /tmp/aurora_inject/tf && zip -qry /tmp/aurora_inject/final-target-files.zip .
+          cd ~/rom && source build/envsetup.sh
+          ota_from_target_files --block -k build/make/target/product/security/testkey \
+            /tmp/aurora_inject/final-target-files.zip \
+            out/target/product/gta3xlwifi/NiagaraOS-gta3xlwifi-final.zip
 
       - name: Upload ROM to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: gta3xlwifi-${{ github.run_number }}
-          files: ~/rom/out/target/product/gta3xlwifi/*.zip
+          name: NiagaraOS SM-T510 Build #${{ github.run_number }}
+          files: |
+            ~/rom/out/target/product/gta3xlwifi/NiagaraOS-gta3xlwifi-final.zip
+            ~/rom/out/target/product/gta3xlwifi/recovery.img
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
