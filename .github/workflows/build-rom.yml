@@ -84,6 +84,8 @@ jobs:
         run: |
           DT=~/rom/device/samsung/gta3xlwifi
           mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi $DT/overlay/frameworks/base/core/res/res/values
+          mkdir -p "$DT/niagara-settings"
+          cp -R "$GITHUB_WORKSPACE/niagara-settings/." "$DT/niagara-settings/"
           python3 - << 'EOF'
           import os, zipfile, math
           from PIL import Image, ImageDraw, ImageFont
@@ -167,7 +169,7 @@ jobs:
 
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="config_defaultHomeComponent" translatable="false">bitpit.launcher/.ui.HomeActivity</string>\n</resources>\n' > $DT/overlay/frameworks/base/core/res/res/values/niagara_launcher.xml
           sed -i '/TARGET_BOOTANIMATION\|CustomLauncher\|vendor\/gapps\|WITH_GMS\|TARGET_GAPPS_ARCH/d' $DT/device.mk
-          printf '\nTARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher\n' >> $DT/device.mk
+          printf '\nTARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher NiagaraSettings\n' >> $DT/device.mk
           if [ "${{ github.event.inputs.gapps_mode }}" == "compile" ]; then
             echo 'WITH_GMS := true' >> $DT/device.mk
             echo 'TARGET_GAPPS_ARCH := arm64' >> $DT/device.mk
