@@ -3,7 +3,6 @@
     package="os.niagara.charging">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.BATTERY_STATS" />
 
     <application
         android:allowBackup="false"
