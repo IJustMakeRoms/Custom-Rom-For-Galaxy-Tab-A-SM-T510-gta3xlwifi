@@ -119,3 +119,16 @@ Automated GitHub Actions builder for a custom **Android 14 (LineageOS 21.0)** RO
 57. **Stuck on boot animation for >10 minutes:** Boot back into TWRP (**Power + Volume Down** to force restart, then **Power + Volume Up**), perform **Wipe → Format Data** (`yes`), and reboot.
 58. **Error 70 / Insufficient storage in `/system` when flashing NikGapps:** Ensure you are using **NikGapps Core** (`NikGapps-core-arm64-14.zip`) rather than Full/Stock, as the SM-T510 has a fixed `/system` partition size.
 59. **Tablet boots back into stock recovery instead of TWRP:** Make sure **Auto Reboot** was unchecked in Odin and that you switched from **Volume Down** to **Volume Up** the exact millisecond the screen turned black.
+
+
+## 🌊 Niagara Settings
+
+The `niagara-settings/` directory contains the first NiagaraOS Settings companion app. It is integrated into the ROM build as the `NiagaraSettings` Android package.
+
+Current app features:
+* NiagaraOS-branded Settings home screen.
+* Four selectable accent colours, saved locally on the tablet.
+* Device information: model, device codename, Android version/API level, build number and security patch.
+* Installed as a separate app; it does not replace or modify the standard Android Settings app.
+
+**Development status:** source code and build integration are committed on the `feature/niagara-settings` branch. This app and the full ROM have not yet been compiled or tested on an SM-T510.
