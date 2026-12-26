@@ -84,72 +84,7 @@ jobs:
           mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi $DT/overlay/frameworks/base/core/res/res/values
           mkdir -p "$DT/niagara-settings"
           cp -R "$GITHUB_WORKSPACE/niagara-settings/." "$DT/niagara-settings/"
-          python3 - << 'EOF'
-          import os, zipfile, math
-          from PIL import Image, ImageDraw, ImageFont
-          os.makedirs("/tmp/ba/part0", exist_ok=True); os.makedirs("/tmp/ba/part1", exist_ok=True)
-          W, H = 600, 960
-          fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
-          fs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
-          def logo(d, cx, cy, sc=1.0, ang=0.0, p=1.0, glow=False):
-              s, rad = 60*sc*p, math.radians(ang); ca, sa = math.cos(rad), math.sin(rad)
-              rot = lambda x, y: (cx + x*ca - y*sa, cy + x*sa + y*ca)
-              if glow:
-                  for r in (24, 16, 8): d.ellipse([cx-s*1.4-r, cy-s*1.4-r, cx+s*1.4+r, cy+s*1.4+r], outline=(0,210,255), width=2)
-              d.ellipse([cx-s*1.3, cy-s*1.3, cx+s*1.3, cy+s*1.3], fill=(20,28,42), outline=(0,210,255), width=max(2,int(4*sc)))
-              w = max(4, int(14*sc*p))
-              d.line([rot(-0.55*s, 0.6*s), rot(-0.55*s, -0.6*s)], fill=(0,225,255), width=w)
-              d.line([rot(0.55*s, 0.6*s), rot(0.55*s, -0.6*s)], fill=(0,160,255), width=w)
-              d.line([rot(-0.55*s, -0.55*s), rot(0.55*s, 0.55*s)], fill=(110,245,255), width=w)
-          def bot(d, x, y, ph=0.0):
-              s, g = 38, (61,220,132)
-              d.rounded_rectangle([x-s, y-s*0.6, x+s, y+s*0.9], radius=8, fill=g)
-              d.pieslice([x-s, y-s*1.65, x+s, y-s*0.35], 180, 360, fill=g)
-              d.ellipse([x-s*0.45-3, y-s*1.15-3, x-s*0.45+3, y-s*1.15+3], fill=(15,20,28))
-              d.ellipse([x+s*0.45-3, y-s*1.15-3, x+s*0.45+3, y-s*1.15+3], fill=(15,20,28))
-              d.line([x-s*0.4, y-s*1.45, x-s*0.65, y-s*1.85], fill=g, width=3)
-              d.line([x+s*0.4, y-s*1.45, x+s*0.65, y-s*1.85], fill=g, width=3)
-              lo = math.sin(ph)*s*0.25
-              d.rounded_rectangle([x-s*0.55, y+s*0.8, x-s*0.2, y+s*1.45+lo], radius=4, fill=g)
-              d.rounded_rectangle([x+s*0.2, y+s*0.8, x+s*0.55, y+s*1.45-lo], radius=4, fill=g)
-          for i in range(90):
-              im = Image.new("RGB", (W, H), (10,14,22)); d = ImageDraw.Draw(im)
-              if i < 65:
-                  gx, gt, gb = W//2, 260, 620
-                  d.rectangle([gx-140, gt, gx-115, gb], fill=(55,68,88)); d.rectangle([gx+115, gt, gx+140, gb], fill=(55,68,88))
-                  d.rectangle([gx-150, gt-25, gx+150, gt+10], fill=(40,52,70)); d.line([60, gb, W-60, gb], fill=(45,58,78), width=4)
-                  logo(d, gx, gt-85, sc=0.85); bot(d, int(110 + min(1.0, i/45.0)*(gx-110)), gb-58, ph=i*0.6)
-                  if i < 45:
-                      bc = (0,210,255) if (i%6<3) else (0,130,180)
-                      d.line([gx-115, gt+40, gx-115, gb-10], fill=bc, width=3); d.line([gx+115, gt+40, gx+115, gb-10], fill=bc, width=3)
-                  else:
-                      bt = i - 45; sh = (-6 if bt%2==0 else 6) if bt<10 else 0
-                      d.rectangle([gx-142+sh, gt-27, gx+142+sh, gb], outline=(61,220,132), width=5)
-                      for r in (172, 194, 216): rb = r + bt*3; d.arc([gx-rb, gt-85-rb, gx+rb, gt-85+rb], 200, 340, fill=(61,220,132), width=3)
-                      d.text((gx-55+sh, gt+25), "*BZZZT!*", fill=(61,220,132), font=fs); d.text((gx-115, gb+55), "NiagaraOS", fill=(240,248,255), font=fb)
-              else:
-                  t, cx, cy = i-65, W//2, H//2-40
-                  if t < 5: cs, ang, p, rc = 1.0-0.22*math.sin((t/4.0)*math.pi), 0.0, 1.0, 70+t*22; d.ellipse([cx-rc, cy-rc, cx+rc, cy+rc], outline=(255,255,255), width=3)
-                  elif t < 19: sp = (t-5)/13.0; cs, ang, p = 1.05, 360.0*(1-(1-sp)**2), 1.0+0.12*math.sin(sp*math.pi)
-                  else: cs, ang, p = 1.0, 0.0, 1.0+0.15*math.sin(((t-19)/5.0)*math.pi)
-                  logo(d, cx, cy, sc=1.45*cs, ang=ang, p=p, glow=(t>=18)); d.text((cx-120, cy+165), "Niagara OS", fill=(255,255,255), font=fb)
-              im.save(f"/tmp/ba/part0/{i:03d}.png")
-          for j in range(20):
-              im = Image.new("RGB", (W, H), (10,14,22)); d = ImageDraw.Draw(im)
-              logo(d, W//2, H//2-40, sc=1.45, p=1.0+0.08*math.sin((j/20.0)*2*math.pi), glow=True); d.text((W//2-120, H//2+125), "Niagara OS", fill=(255,255,255), font=fb)
-              im.save(f"/tmp/ba/part1/{j:03d}.png")
-          open("/tmp/ba/desc.txt", "w").write("1200 1920 30\np 1 0 part0\np 0 0 part1\n")
-          dt = os.path.expanduser("~/rom/device/samsung/gta3xlwifi")
-          with zipfile.ZipFile(f"{dt}/prebuilt/bootanimation.zip", "w", zipfile.ZIP_STORED) as z:
-              z.write("/tmp/ba/desc.txt", "desc.txt")
-              for p in ("part0", "part1"):
-                  for fn in sorted(os.listdir(f"/tmp/ba/{p}")): z.write(f"/tmp/ba/{p}/{fn}", f"{p}/{fn}")
-          wp = Image.new("RGB", (1920, 1200), (10,14,22)); wd = ImageDraw.Draw(wp)
-          for y in range(1200): r = y/1200; wd.line([(0,y), (1920,y)], fill=(int(10+r*10), int(14+r*22), int(22+r*38)))
-          logo(wd, 1580, 560, sc=1.8, glow=True); wd.text((1455, 785), "Niagara OS", fill=(220,245,255), font=fb)
-          wp.save(f"{dt}/overlay/frameworks/base/core/res/res/drawable-nodpi/default_wallpaper.jpg", "JPEG", quality=95)
-          EOF
-
+          python3 "$GITHUB_WORKSPACE/bootanimation/build_bootanimation.py" --output "$DT/prebuilt/bootanimation.zip" --width 1280 --height 800
           NIAGARA_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy84Yml0UGl0L05pYWdhcmEtSXNzdWVzL3JlbGVhc2VzL2xhdGVzdA==" | base64 -d)
           APK_URL=$(curl -s "$NIAGARA_API" | grep -o '"browser_download_url": *"[^"]*\.apk"' | cut -d'"' -f4 | head -n 1)
           curl -fL "$APK_URL" -o $DT/prebuilt/CustomLauncher/CustomLauncher.apk
