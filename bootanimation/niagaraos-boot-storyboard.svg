@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+<defs>
+  <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#050914"/><stop offset="1" stop-color="#071a35"/></linearGradient>
+  <linearGradient id="blue" x2="1" y2="1"><stop stop-color="#0878ff"/><stop offset="1" stop-color="#16d9ff"/></linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1280" height="800" fill="url(#bg)"/>
+<g fill="none" stroke="#102d55" opacity=".7"><path d="M0 270H1280M0 530H1280"/><path d="M426 0V800M853 0V800"/></g>
+<!-- opening logo -->
+<g transform="translate(90 95)">
+ <path d="M20 155 142 28c75-78 183-27 202 49-46-37-91-34-128 7-35 38-35 91 4 116-76 8-132-4-200-45Z" fill="url(#blue)"/>
+ <path d="M191 115c-17 39 5 80 48 88 31 6 57-8 76-31-18 55-73 84-128 63-59-23-73-90-36-136 13-16 27-26 48-33-5 15-4 31-8 49Z" fill="#07152a"/>
+ <text x="20" y="245" fill="#e9f3ff" font-family="Arial,sans-serif" font-size="54" font-weight="600">Niagara<tspan fill="#12baff">OS</tspan></text>
+</g>
+<!-- bot walk-in -->
+<g transform="translate(505 155)">
+ <rect x="34" y="44" width="118" height="126" rx="34" fill="#20c76b" stroke="#8dffc0" stroke-width="5"/>
+ <rect x="16" y="76" width="24" height="76" rx="12" fill="#20c76b"/><rect x="146" y="76" width="24" height="76" rx="12" fill="#20c76b"/>
+ <rect x="53" y="162" width="28" height="68" rx="13" fill="#20c76b"/><rect x="108" y="162" width="28" height="68" rx="13" fill="#20c76b"/>
+ <path d="M67 43 54 16M119 43l13-27" stroke="#20c76b" stroke-width="7" stroke-linecap="round"/>
+ <circle cx="70" cy="93" r="7" fill="#052116"/><circle cx="117" cy="93" r="7" fill="#052116"/>
+</g>
+<path d="M470 435H810" stroke="#0878ff" stroke-width="4" filter="url(#glow)"/>
+<!-- rejected gate -->
+<g transform="translate(880 95)">
+ <rect x="0" y="20" width="26" height="320" rx="5" fill="#1c2738" stroke="#ff404d" stroke-width="4"/>
+ <rect x="285" y="20" width="26" height="320" rx="5" fill="#1c2738" stroke="#ff404d" stroke-width="4"/>
+ <rect x="12" y="65" width="287" height="190" fill="#160d1a" stroke="#ff354a" stroke-width="5"/>
+ <circle cx="155" cy="160" r="65" fill="none" stroke="#ff354a" stroke-width="12"/>
+ <path d="m120 125 70 70m0-70-70 70" stroke="#ff354a" stroke-width="14" stroke-linecap="round"/>
+ <text x="155" y="300" text-anchor="middle" fill="#ff6471" font-family="Arial" font-size="22" font-weight="bold">ACCESS DENIED</text>
+</g>
+<!-- anvil -->
+<g transform="translate(410 480)">
+ <path d="M55 45 130 0h255l65 45-45 46H95Z" fill="#222d40" stroke="#9bb4d1" stroke-width="5"/>
+ <path d="M125 90h270l-35 85H160Z" fill="#111b2c" stroke="#627d9d" stroke-width="5"/>
+ <text x="260" y="62" text-anchor="middle" fill="#f1f7ff" font-family="Arial" font-size="32" font-weight="bold">THIS IS</text>
+ <text x="260" y="100" text-anchor="middle" fill="#19baff" font-family="Arial" font-size="35" font-weight="bold">NIAGARAOS</text>
+</g>
+<!-- ending -->
+<g transform="translate(880 540)">
+ <circle cx="150" cy="70" r="104" fill="none" stroke="#0878ff" stroke-width="5" stroke-dasharray="28 16" filter="url(#glow)"/>
+ <path d="M42 105 135 12c57-57 139-20 153 37-35-28-69-25-97 5-27 29-26 69 3 88-58 6-101-3-152-37Z" fill="url(#blue)"/>
+ <path d="M174 76c-13 29 4 60 36 66 23 4 43-6 57-23-13 41-54 63-95 47-44-17-54-67-27-101 10-12 20-19 36-25-4 11-3 23-7 36Z" fill="#07152a"/>
+ <text x="150" y="230" text-anchor="middle" fill="#eef6ff" font-family="Arial" font-size="45" font-weight="600">Niagara<tspan fill="#12baff">OS</tspan></text>
+</g>
+<text x="640" y="765" text-anchor="middle" fill="#7692b5" font-family="Arial" font-size="18" letter-spacing="5">BOOT ANIMATION CONCEPT • STORYBOARD</text>
+</svg>
