@@ -82,8 +82,9 @@ jobs:
         run: |
           DT=~/rom/device/samsung/gta3xlwifi
           mkdir -p $DT/prebuilt/CustomLauncher $DT/overlay/frameworks/base/core/res/res/drawable-nodpi $DT/overlay/frameworks/base/core/res/res/values
-          mkdir -p "$DT/niagara-settings"
+          mkdir -p "$DT/niagara-settings" "$DT/niagara-charging"
           cp -R "$GITHUB_WORKSPACE/niagara-settings/." "$DT/niagara-settings/"
+          cp -R "$GITHUB_WORKSPACE/niagara-charging/." "$DT/niagara-charging/"
           python3 "$GITHUB_WORKSPACE/bootanimation/build_bootanimation.py" --output "$DT/prebuilt/bootanimation.zip" --width 1280 --height 800
           NIAGARA_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy84Yml0UGl0L05pYWdhcmEtSXNzdWVzL3JlbGVhc2VzL2xhdGVzdA==" | base64 -d)
           APK_URL=$(curl -s "$NIAGARA_API" | grep -o '"browser_download_url": *"[^"]*\.apk"' | cut -d'"' -f4 | head -n 1)
@@ -102,7 +103,7 @@ jobs:
 
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="config_defaultHomeComponent" translatable="false">bitpit.launcher/.ui.HomeActivity</string>\n</resources>\n' > $DT/overlay/frameworks/base/core/res/res/values/niagara_launcher.xml
           sed -i '/TARGET_BOOTANIMATION\|CustomLauncher\|vendor\/gapps\|WITH_GMS\|TARGET_GAPPS_ARCH/d' $DT/device.mk
-          printf '\nTARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\nPRODUCT_PACKAGES += CustomLauncher NiagaraSettings\n' >> $DT/device.mk
+          printf '\\nTARGET_BOOTANIMATION := $(LOCAL_PATH)/prebuilt/bootanimation.zip\\nPRODUCT_PACKAGES += CustomLauncher NiagaraSettings NiagaraCharging\\nPRODUCT_COPY_FILES += $(LOCAL_PATH)/niagara-charging/default-permissions-niagara-charging.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/niagara-charging.xml\\n' >> $DT/device.mk
           if [ "${{ github.event.inputs.gapps_mode }}" == "compile" ]; then
             echo 'WITH_GMS := true' >> $DT/device.mk
             echo 'TARGET_GAPPS_ARCH := arm64' >> $DT/device.mk
