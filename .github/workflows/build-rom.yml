@@ -172,7 +172,7 @@ jobs:
             test -n "$apk_name" && test -n "$apk_hash"
             mkdir -p "/tmp/rom_inject/tf/PRODUCT/app/$app_dir"
             curl -fL --retry 3 "https://f-droid.org/repo/$apk_name" -o "/tmp/rom_inject/tf/PRODUCT/app/$app_dir/$app_dir.apk"
-            printf '%s  %s\\n' "$apk_hash" "/tmp/rom_inject/tf/PRODUCT/app/$app_dir/$app_dir.apk" | sha256sum -c -
+            printf '%s  %s\n' "$apk_hash" "/tmp/rom_inject/tf/PRODUCT/app/$app_dir/$app_dir.apk" | sha256sum -c -
           }
 
           install_fdroid_app net.sourceforge.opencamera OpenCamera
