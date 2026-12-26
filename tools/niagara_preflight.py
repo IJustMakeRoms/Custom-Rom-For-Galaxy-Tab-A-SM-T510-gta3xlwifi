@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Static NiagaraOS source preflight. Does not download, build, flash, or sign."""
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 manifest = ROOT / "gta3xlwifi.xml"
 workflow = ROOT / ".github/workflows/build-rom.yml"
+preflight_workflow = ROOT / ".github/workflows/niagara-preflight.yml"
+source_audit = ROOT / "docs/ARM64_SOURCE_REQUIREMENTS.md"
+baseline_audit = ROOT / "docs/ARM64_BASELINE_AUDIT.md"
 errors = []
 warnings = []
 
@@ -42,17 +46,38 @@ else:
         errors.append(f"Invalid XML manifest: {exc}")
 
 if workflow.is_file():
-    text = workflow.read_text(encoding="utf-8")
-    forbidden = [
-        "appops set",
-        "latest/download",
-        "mka bacon",
-    ]
-    for token in forbidden:
-        if token in text:
+    build_text = workflow.read_text(encoding="utf-8")
+    if not re.search(r"(?m)^\s*if:\s*\$\{\{\s*false\s*\}\}", build_text):
+        errors.append("ROM build job is not explicitly disabled on this branch")
+    for token in ("appops set", "latest/download", "mka bacon"):
+        if token in build_text:
             errors.append(f"Unsafe/unpinned build workflow pattern remains: {token!r}")
 else:
     errors.append("Missing .github/workflows/build-rom.yml")
+
+for path, required in (
+    (source_audit, ("1,430", "25 platform", "firmware", "licensing")),
+    (baseline_audit, ("not contain a flashable ROM", "Do not run the existing NiagaraOS workflow")),
+):
+    if not path.is_file():
+        errors.append(f"Missing required audit document: {path.relative_to(ROOT)}")
+        continue
+    contents = path.read_text(encoding="utf-8")
+    for phrase in required:
+        if phrase.lower() not in contents.lower():
+            errors.append(
+                f"Audit document {path.relative_to(ROOT)} is missing required topic: {phrase}"
+            )
+
+if preflight_workflow.is_file():
+    ci_text = preflight_workflow.read_text(encoding="utf-8")
+    if "contents: read" not in ci_text:
+        errors.append("Preflight workflow must retain read-only repository permissions")
+    for forbidden in ("upload-artifact", "gh release create", "fastboot", "adb sideload"):
+        if forbidden in ci_text:
+            errors.append(f"Preflight workflow contains a forbidden action: {forbidden!r}")
+else:
+    errors.append("Missing .github/workflows/niagara-preflight.yml")
 
 print("NiagaraOS static preflight (no build, no flash, no signing)")
 for item in warnings:
