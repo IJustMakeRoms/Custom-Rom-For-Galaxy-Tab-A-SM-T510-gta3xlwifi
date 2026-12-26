@@ -154,6 +154,13 @@ jobs:
             cp -rf /tmp/rom_inject/gapps_extracted/system/product/* /tmp/rom_inject/tf/PRODUCT/ || true
           fi
 
+          # Include Material Files as a regular system app. Keep DocumentsUI intact
+          # because Android's Storage Access Framework still relies on it.
+          mkdir -p /tmp/rom_inject/tf/PRODUCT/app/MaterialFiles
+          curl -fL --retry 3 \\
+            "https://github.com/zhanghai/MaterialFiles/releases/latest/download/app-release-universal.apk" \\
+            -o /tmp/rom_inject/tf/PRODUCT/app/MaterialFiles/MaterialFiles.apk
+
           cd /tmp/rom_inject/tf && zip -qry /tmp/rom_inject/injected-target-files.zip .
 
       - name: Inject Aurora Store & Build Final ROM
