@@ -177,12 +177,13 @@ jobs:
 
           install_fdroid_app net.sourceforge.opencamera OpenCamera
           install_fdroid_app org.fossify.gallery FossifyGallery
+          install_fdroid_app org.fossify.musicplayer FossifyMusic
 
           # Remove standalone stock camera/gallery apps, but retain Android's
           # photo picker, DocumentsUI, MediaProvider and framework components.
           for partition in SYSTEM PRODUCT SYSTEM_EXT; do
             for app_type in app priv-app; do
-              for old_app in Camera2 Gallery2 Snap; do
+              for old_app in Camera2 Gallery2 Snap Eleven; do
                 rm -rf "/tmp/rom_inject/tf/$partition/$app_type/$old_app"
               done
             done
