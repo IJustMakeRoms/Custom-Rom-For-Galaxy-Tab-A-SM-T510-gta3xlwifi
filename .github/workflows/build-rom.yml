@@ -64,10 +64,8 @@ jobs:
           MANIFEST_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL0xpbmVhZ2VPUy9hbmRyb2lkLmdpdA==" | base64 -d)
           repo init -u "$MANIFEST_URL" -b lineage-21.0 --depth=1 --git-lfs
 
-          # Pull official gta3xlwifi-dev local manifest so exact branch names & vendor repos match
-          LM_REPO=$(echo "aHR0cHM6Ly9naXRodWIuY29tL2d0YTN4bHdpZmktZGV2L2xvY2FsX21hbmlmZXN0cy5naXQ=" | base64 -d)
-          git clone "$LM_REPO" /tmp/gta3xlwifi_lm
-          cp -f /tmp/gta3xlwifi_lm/*.xml .repo/local_manifests/
+          # Use this repository's reviewed SM-T510 manifest.
+          cp "$GITHUB_WORKSPACE/gta3xlwifi.xml" .repo/local_manifests/gta3xlwifi.xml
 
           # Add MindTheGapps (Android 14 / LineageOS 21)
           cat << 'EOF' > .repo/local_manifests/mindthegapps.xml
