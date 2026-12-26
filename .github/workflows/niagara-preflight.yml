@@ -1,0 +1,17 @@
+name: NiagaraOS source preflight
+on:
+  pull_request:
+    branches: [feature/niagara-settings]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Run static source preflight
+        run: python3 tools/niagara_preflight.py
