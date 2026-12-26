@@ -13,5 +13,7 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Run preflight regression tests
+        run: python3 -m unittest discover -s tests -p 'test_niagara_preflight.py' -v
       - name: Run static source preflight
         run: python3 tools/niagara_preflight.py
