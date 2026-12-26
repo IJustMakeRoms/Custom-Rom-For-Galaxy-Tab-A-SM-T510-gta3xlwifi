@@ -40,7 +40,7 @@ jobs:
             git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev \
             lib32z1-dev lz4 liblz4-tool libncurses6 libncurses-dev libsdl1.2-dev \
             libssl-dev libxml2 libxml2-dev libxml2-utils lzop pngcrush rsync schedtool \
-            squashfs-tools xsltproc zip zlib1g-dev python3-pil brotli android-sdk-libsparse-utils
+            squashfs-tools xsltproc zip zlib1g-dev python3-pil brotli android-sdk-libsparse-utils jq
           mkdir -p ~/.bin
           REPO_URL=$(echo "aHR0cHM6Ly9zdG9yYWdlLmdvb2dsZWFwaXMuY29tL2dpdC1yZXBvLWRvd25sb2Fkcy9yZXBv" | base64 -d)
           curl -s "$REPO_URL" > ~/.bin/repo
@@ -160,6 +160,33 @@ jobs:
           curl -fL --retry 3 \\
             "https://github.com/zhanghai/MaterialFiles/releases/latest/download/app-release-universal.apk" \\
             -o /tmp/rom_inject/tf/PRODUCT/app/MaterialFiles/MaterialFiles.apk
+
+          # Fetch official F-Droid APKs and verify their published SHA-256 hashes.
+          curl -fL --retry 3 https://f-droid.org/repo/index-v1.json -o /tmp/rom_inject/fdroid-index.json
+          install_fdroid_app() {
+            package="$1"
+            app_dir="$2"
+            apk_info=$(jq -r --arg package "$package" '.packages[$package] | max_by(.versionCode) | [.apkName, .hash] | @tsv' /tmp/rom_inject/fdroid-index.json)
+            apk_name=$(printf '%s' "$apk_info" | cut -f1)
+            apk_hash=$(printf '%s' "$apk_info" | cut -f2)
+            test -n "$apk_name" && test -n "$apk_hash"
+            mkdir -p "/tmp/rom_inject/tf/PRODUCT/app/$app_dir"
+            curl -fL --retry 3 "https://f-droid.org/repo/$apk_name" -o "/tmp/rom_inject/tf/PRODUCT/app/$app_dir/$app_dir.apk"
+            printf '%s  %s\\n' "$apk_hash" "/tmp/rom_inject/tf/PRODUCT/app/$app_dir/$app_dir.apk" | sha256sum -c -
+          }
+
+          install_fdroid_app net.sourceforge.opencamera OpenCamera
+          install_fdroid_app org.fossify.gallery FossifyGallery
+
+          # Remove standalone stock camera/gallery apps, but retain Android's
+          # photo picker, DocumentsUI, MediaProvider and framework components.
+          for partition in SYSTEM PRODUCT SYSTEM_EXT; do
+            for app_type in app priv-app; do
+              for old_app in Camera2 Gallery2 Snap; do
+                rm -rf "/tmp/rom_inject/tf/$partition/$app_type/$old_app"
+              done
+            done
+          done
 
           cd /tmp/rom_inject/tf && zip -qry /tmp/rom_inject/injected-target-files.zip .
 
