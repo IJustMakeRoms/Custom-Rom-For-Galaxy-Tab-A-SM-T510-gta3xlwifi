@@ -17,6 +17,7 @@ on:
 
 jobs:
   build-gta3xlwifi:
+    if: ${{ false }} # Disabled until the ARM64 source pipeline and inputs are audited.
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout Repository
